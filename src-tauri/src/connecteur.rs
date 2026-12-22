@@ -473,15 +473,15 @@ fn resume(lire: &dyn Fn(&str) -> Option<Value>) -> Value {
         .sum();
 
     let racine_journal = lire("journal");
-    let entrees_mois: Vec<&&Value> = tableau(&racine_journal, "entrees")
-        .iter()
+    let entrees_mois: Vec<&Value> = tableau(&racine_journal, "entrees")
+        .into_iter()
         .filter(|e| mois_facturation(e) == mois)
         .collect();
     let minutes_mois: f64 = entrees_mois.iter().map(|e| nombre(e, "minutes")).sum();
 
     let racine_taches = lire("chantiers");
-    let ouvertes: Vec<&&Value> = tableau(&racine_taches, "taches")
-        .iter()
+    let ouvertes: Vec<&Value> = tableau(&racine_taches, "taches")
+        .into_iter()
         .filter(|t| matches!(texte(t, "statut"), "a-faire" | "en-cours"))
         .collect();
     let taches_en_retard = ouvertes
