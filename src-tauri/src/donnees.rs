@@ -139,6 +139,27 @@ impl Donnees {
         out
     }
 
+    /// Instantané d'un fichier de données, sans aucun effet de bord : ni purge, ni renommage d'un fichier
+    /// illisible, ni réinitialisation des problèmes signalés (contrairement à `lire_tout`). Pour le connecteur
+    /// lecture seule. Si une écriture est en attente (différée ou refusée par le disque), la mémoire est plus
+    /// récente que le disque et c'est elle qui est rendue. Sinon, lecture du fichier : le renommage atomique
+    /// garantit un contenu complet, ancien ou nouveau, jamais tronqué.
+    pub fn instantane(&self, nom: &str) -> Option<Value> {
+        if !FICHIERS.contains(&nom) {
+            return None;
+        }
+        {
+            let e = self.etat();
+            if e.attente.contains_key(nom) {
+                if let Some(v) = e.cache.get(nom) {
+                    return Some(v.clone());
+                }
+            }
+        }
+        let texte = fs::read_to_string(self.chemin(nom)).ok()?;
+        serde_json::from_str(&texte).ok()
+    }
+
     /// Fichiers mis de côté et fichiers essentiels absents au dernier chargement.
     pub fn problemes(&self) -> (Vec<(String, PathBuf)>, Vec<String>) {
         let e = self.etat();
@@ -459,6 +480,25 @@ mod tests {
         t.d.lire_tout();
         assert_eq!(t.d.problemes().1, ["factures"]);
         assert!(t.d.problemes().0.is_empty());
+    }
+
+    #[test]
+    fn instantane_sans_effet_de_bord() {
+        let t = nouvelles("instantane");
+        t.d.ecrire("factures", json!({ "factures": ["2031-01"] }));
+        t.d.ecrire_maintenant("factures");
+        assert_eq!(t.d.instantane("factures").unwrap()["factures"], json!(["2031-01"]));
+        // Écriture différée pas encore sur le disque : la mémoire, plus récente, est rendue.
+        t.d.ecrire("factures", json!({ "factures": ["2031-01", "2031-02"] }));
+        assert_eq!(t.d.instantane("factures").unwrap()["factures"], json!(["2031-01", "2031-02"]));
+        t.d.purger();
+        // Fichier abîmé : rien n'est rendu, rien n'est renommé, aucun problème n'est signalé.
+        fs::write(t.d.chemin("journal"), "{ abîmé").unwrap();
+        assert!(t.d.instantane("journal").is_none());
+        assert!(t.d.chemin("journal").exists(), "le fichier abîmé reste en place");
+        assert!(t.d.problemes().0.is_empty());
+        assert!(t.d.instantane("inconnu").is_none());
+        assert!(t.d.instantane("notes").is_none(), "fichier absent : rien, sans alerte");
     }
 
     #[test]

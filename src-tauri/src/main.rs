@@ -10,6 +10,7 @@
 //!   SABLIER_THEME=light|dark   apparence forcée pendant l'auto-test
 
 mod autotest;
+mod connecteur;
 mod donnees;
 mod fichiers;
 mod mac;
@@ -36,6 +37,10 @@ const PONT: &str = include_str!("../../js/pont.js");
 pub struct Config {
     pub dossier: PathBuf,
     preferences: PathBuf,
+    /// Configuration du connecteur lecture seule (connecteur.json, à côté des préférences, hors des données).
+    connecteur: PathBuf,
+    /// Mode test (SABLIER_DONNEES) : pas d'instance unique, connecteur éteint.
+    pub test: bool,
     pub smoke: bool,
     theme: Option<tauri::Theme>,
 }
@@ -582,6 +587,13 @@ fn demarrer(app: &AppHandle) {
             }
         }
     });
+    // Connecteur lecture seule : éteint en mode test et en auto-test (instances parallèles, données d'essai),
+    // et seulement si connecteur.json l'active explicitement. Un échec d'écoute ne bloque jamais l'app.
+    if !conf().smoke && !conf().test {
+        if let Some(config) = connecteur::charger_config(&conf().connecteur) {
+            connecteur::demarrer(donnees(), config, app.package_info().version.to_string());
+        }
+    }
     if !conf().smoke {
         mac::preparer_notifications(app);
     }
@@ -605,11 +617,15 @@ fn main() {
         Ok("light") if smoke => Some(tauri::Theme::Light),
         _ => None,
     };
-    let (dossier, preferences) = match &test {
-        Some(d) => (d.clone(), PathBuf::from(format!("{}.preferences.json", d.display()))),
-        None => (racine.join("Donnees"), racine.join("preferences.json")),
+    let (dossier, preferences, connecteur) = match &test {
+        Some(d) => (
+            d.clone(),
+            PathBuf::from(format!("{}.preferences.json", d.display())),
+            PathBuf::from(format!("{}.connecteur.json", d.display())),
+        ),
+        None => (racine.join("Donnees"), racine.join("preferences.json"), racine.join("connecteur.json")),
     };
-    let _ = CONFIG.set(Config { dossier: dossier.clone(), preferences, smoke, theme });
+    let _ = CONFIG.set(Config { dossier: dossier.clone(), preferences, connecteur, test: test.is_some(), smoke, theme });
     let _ = DONNEES.set(Donnees::new(dossier, |nom, message| {
         if let Some(app) = APP.get() {
             commande(app, &format!("erreur-ecriture:{nom} : {message}"));

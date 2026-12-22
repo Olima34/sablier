@@ -20,6 +20,9 @@ objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"
 objc2-web-kit = "0.3.2"
 objc2-user-notifications = "0.3.2"
+# Connecteur lecture seule : petit serveur HTTP synchrone et empreinte SHA-256 de la clé API.
+tiny_http = "0.12"
+sha2 = "0.10"
 
 [profile.release]
 strip = true
